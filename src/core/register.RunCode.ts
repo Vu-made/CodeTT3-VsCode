@@ -1,69 +1,195 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { InitProblemInProject } from '../utils/runCode';
 
 let runnerTerminal: vscode.Terminal | undefined;
 
+/* =========================
+   CONFIG
+========================= */
 function loadConfig(workspacePath: string) {
-    const configPath = path.join(workspacePath, '.codett3', 'config.json');
+    const configPath = path.join(
+        workspacePath,
+        '.codett3',
+        'config.json'
+    );
 
     if (!fs.existsSync(configPath)) {
-        throw new Error("Missing .codett3/config.json");
+        throw new Error(
+            'Missing .codett3/config.json'
+        );
     }
 
-    return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    try {
+        return JSON.parse(
+            fs.readFileSync(configPath, 'utf8')
+        );
+    } catch {
+        throw new Error('Invalid config.json');
+    }
 }
 
-function resolve(cmd: string, filePath: string, workspacePath: string) {
-    const fileRel = vscode.workspace.asRelativePath(filePath);
+/* =========================
+   PLATFORM
+========================= */
+function isWindows() {
+    return process.platform === 'win32';
+}
+
+function clearCommand() {
+    return isWindows() ? 'cls' : 'clear';
+}
+
+function bannerCommand() {
+    if (isWindows()) {
+        return `echo Typing Input... && echo.`;
+    }
+
+    return `printf "\\033[1;33m⌨ Typing Input...\\033[0m\\n\\n"`;
+}
+
+/* =========================
+   PATH
+========================= */
+function normalizeShellPath(p: string) {
+    return p.replace(/\\/g, '/');
+}
+
+/* =========================
+   COMMAND TEMPLATE
+========================= */
+function resolve(
+    cmd: string,
+    filePath: string,
+    workspacePath: string
+) {
+    const fileRel =
+        vscode.workspace.asRelativePath(filePath);
+
     const dirRel = path.dirname(fileRel);
+
     const base = path.basename(filePath);
-    const noExt = base.replace(/\.[^/.]+$/, '');
+
+    const noExt = base.replace(
+        /\.codett3\.cpp$/,
+        ''
+    );
+
+    InitProblemInProject(
+        workspacePath,
+        fileRel
+    );
 
     return cmd
-        .replace(/\$\{file\}/g, fileRel)
-        .replace(/\$\{fileDirname\}/g, dirRel)
-        .replace(/\$\{fileBasenameNoExtension\}/g, noExt);
+        .replace(
+            /\$\{file\}/g,
+            normalizeShellPath(fileRel)
+        )
+        .replace(
+            /\$\{fileDirname\}/g,
+            normalizeShellPath(dirRel)
+        )
+        .replace(
+            /\$\{fileBasenameNoExtension\}/g,
+            noExt
+        );
 }
 
-export function registerRunCode(context: vscode.ExtensionContext) {
+/* =========================
+   TERMINAL
+========================= */
+function getTerminal() {
+    if (
+        !runnerTerminal ||
+        runnerTerminal.exitStatus !==
+            undefined
+    ) {
+        runnerTerminal =
+            vscode.window.createTerminal({
+                name: 'CodeTT3 Runner'
+            });
+    }
 
-    const disposable = vscode.commands.registerCommand('codett3.runCode', async () => {
+    return runnerTerminal;
+}
 
-        const ws = vscode.workspace.workspaceFolders?.[0];
-        if (!ws) {
-            vscode.window.showErrorMessage("Open workspace first");
-            return;
-        }
+/* =========================
+   MAIN
+========================= */
+export function registerRunCode(
+    context: vscode.ExtensionContext
+) {
+    const disposable =
+        vscode.commands.registerCommand(
+            'codett3.runCode',
+            async () => {
+                try {
+                    const ws =
+                        vscode.workspace
+                            .workspaceFolders?.[0];
 
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) {
-            vscode.window.showErrorMessage("No active editor");
-            return;
-        }
+                    if (!ws) {
+                        vscode.window.showErrorMessage(
+                            'Open workspace first'
+                        );
+                        return;
+                    }
 
-        const filePath = editor.document.fileName;
+                    const editor =
+                        vscode.window
+                            .activeTextEditor;
 
-        let config;
-        try {
-            config = loadConfig(ws.uri.fsPath);
-        } catch (e: any) {
-            vscode.window.showErrorMessage(e.message);
-            return;
-        }
+                    if (!editor) {
+                        vscode.window.showErrorMessage(
+                            'No active editor'
+                        );
+                        return;
+                    }
 
-        const cmd = resolve(config.cmd, filePath, ws.uri.fsPath);
+                    await editor.document.save();
 
-        if (!runnerTerminal || runnerTerminal.exitStatus !== undefined) {
-            runnerTerminal = vscode.window.createTerminal("CodeTT3 Runner");
-        }
+                    const filePath =
+                        editor.document
+                            .fileName;
 
-        runnerTerminal.show(true);
+                    const config =
+                        loadConfig(
+                            ws.uri.fsPath
+                        );
 
-        runnerTerminal.sendText("clear");
+                    if (!config.cmd) {
+                        vscode.window.showErrorMessage(
+                            'Missing cmd in config.json'
+                        );
+                        return;
+                    }
 
-        runnerTerminal.sendText(cmd, true);
-    });
+                    const cmd = resolve(
+                        config.cmd,
+                        filePath,
+                        ws.uri.fsPath
+                    );
 
-    context.subscriptions.push(disposable);
+                    const terminal =
+                        getTerminal();
+
+                    terminal.show(true);
+
+                    terminal.sendText(
+                        `${clearCommand()} && ${bannerCommand()} && ${cmd}`,
+                        true
+                    );
+                } catch (err: any) {
+                    vscode.window.showErrorMessage(
+                        err.message ||
+                            'Run failed'
+                    );
+                }
+            }
+        );
+
+    context.subscriptions.push(
+        disposable
+    );
 }

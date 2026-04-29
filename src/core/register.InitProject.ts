@@ -48,7 +48,7 @@ export default function registerInitProject(context: vscode.ExtensionContext) {
 			const config: Config = {
 				title: projectName,
 				problems: [],
-				cmd : "g++ ${file} -o ${fileDirname}/${fileBasenameNoExtension} && ${fileDirname}/${fileBasenameNoExtension}"
+				cmd : "g++ ${file} -o ${fileDirname}/bin/${fileBasenameNoExtension}/main && ${fileDirname}/bin/${fileBasenameNoExtension}/main"
 
 			};
 
