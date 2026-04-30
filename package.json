@@ -2,7 +2,7 @@
   "name": "codett3",
   "displayName": "CodeTT3",
   "description": "IDE-like extension for competitive programming with custom C++ workflow",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "license": "MIT",
   "icon": "icon.png",
   "publisher": "vuthieunangsmp",
@@ -65,6 +65,10 @@
       {
         "command": "codett3.initProject",
         "title": "CodeTT3: Initialize Project"
+      },
+      {
+        "command": "codett3.addProblem",
+        "title": "CodeTT3: Add Problems to Project"
       }
     ],
 
